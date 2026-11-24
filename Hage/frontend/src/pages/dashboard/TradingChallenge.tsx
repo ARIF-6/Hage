@@ -4,7 +4,7 @@ import {
   Trophy, Flame, Plus, CheckCircle2, XCircle, Clock,
   Calendar as CalendarIcon, Upload, Video, Image, FileText,
   Award, TrendingUp, ChevronRight, X, AlertCircle, Play,
-  Download, Eye, Check, Target, Zap, RotateCcw
+  Download, Eye, Check, Target, Zap, RotateCcw, Users, Mail, Send
 } from 'lucide-react';
 import { format, differenceInDays, parseISO } from 'date-fns';
 import { Button } from '../../components/ui/Button';
@@ -59,6 +59,15 @@ export default function TradingChallenge() {
   const [newCoverImage, setNewCoverImage] = useState<string>('');
   const [createError, setCreateError] = useState('');
   const [isSubmittingCreate, setIsSubmittingCreate] = useState(false);
+  // Group challenge
+  const [newChallengeType, setNewChallengeType] = useState<'individual' | 'group'>('individual');
+  const [newGroupName, setNewGroupName] = useState('');
+  // Invite modal
+  const [inviteChallengeId, setInviteChallengeId] = useState<string | null>(null);
+  const [inviteEmail, setInviteEmail] = useState('');
+  const [inviteError, setInviteError] = useState('');
+  const [inviteSuccess, setInviteSuccess] = useState('');
+  const [isSubmittingInvite, setIsSubmittingInvite] = useState(false);
 
   // Check-in state
   const [checkInText, setCheckInText] = useState('');
@@ -148,6 +157,11 @@ export default function TradingChallenge() {
       return;
     }
 
+    if (newChallengeType === 'group' && !newGroupName.trim()) {
+      setCreateError('Please enter a group name.');
+      return;
+    }
+
     const duration = newDuration === 0 ? Number(customDays) : newDuration;
     if (isNaN(duration) || duration < 1 || duration > 365) {
       setCreateError('Duration must be between 1 and 365 days.');
@@ -163,10 +177,12 @@ export default function TradingChallenge() {
         goalDescription: newGoal.trim(),
         durationDays: duration,
         dailyCommitment: newCommitment.trim(),
-        personalRules: newRules,
+        personalRules: [],
         coverImage: newCoverImage,
         startDate: new Date().toISOString().split('T')[0],
-      });
+        challengeType: newChallengeType,
+        groupName: newChallengeType === 'group' ? newGroupName.trim() : '',
+      } as any);
 
       setIsCreateModalOpen(false);
       // Reset form
@@ -177,12 +193,44 @@ export default function TradingChallenge() {
       setNewCommitment('');
       setNewRules([]);
       setNewCoverImage('');
+      setNewChallengeType('individual');
+      setNewGroupName('');
       await loadAll();
       setSelectedChallenge(created);
+
+      // If group challenge, open invite modal immediately
+      if (newChallengeType === 'group') {
+        const id = (created as any)._id || (created as any).id || '';
+        setInviteChallengeId(id);
+        setInviteEmail('');
+        setInviteError('');
+        setInviteSuccess('');
+      }
     } catch (err: any) {
       setCreateError(err.response?.data?.message || 'Failed to create challenge.');
     } finally {
       setIsSubmittingCreate(false);
+    }
+  };
+
+  const handleInviteSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!inviteChallengeId) return;
+    if (!inviteEmail.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(inviteEmail.trim())) {
+      setInviteError('Please enter a valid email address.');
+      return;
+    }
+    setIsSubmittingInvite(true);
+    setInviteError('');
+    setInviteSuccess('');
+    try {
+      const res = await challengeService.inviteMember(inviteChallengeId, inviteEmail.trim());
+      setInviteSuccess(res.message || `Invitation sent to ${inviteEmail}`);
+      setInviteEmail('');
+    } catch (err: any) {
+      setInviteError(err.response?.data?.message || 'Failed to send invitation.');
+    } finally {
+      setIsSubmittingInvite(false);
     }
   };
 
@@ -495,7 +543,7 @@ export default function TradingChallenge() {
                       : 'bg-gray-100 dark:bg-[#182030] text-slate-600 dark:text-slate-400 hover:bg-gray-200 dark:hover:bg-[#1E293B]'
                   }`}
                 >
-                  {ch.name} ({ch.durationDays} Days)
+                  {ch.name} ({ch.durationDays} Days){(ch as any).challengeType === 'group' ? ' 👥' : ''}
                 </button>
               );
             })}
@@ -506,7 +554,7 @@ export default function TradingChallenge() {
             <CardContent className="p-6 space-y-6">
               <div className="flex flex-col md:flex-row md:items-start justify-between gap-4">
                 <div className="space-y-1.5">
-                  <div className="flex items-center gap-2.5">
+                  <div className="flex items-center gap-2.5 flex-wrap">
                     <h2 className="text-xl font-bold text-gray-900 dark:text-white">{selectedChallenge.name}</h2>
                     <span className={`px-2.5 py-0.5 text-xs font-bold rounded-full ${
                       selectedChallenge.status === 'completed'
@@ -515,6 +563,11 @@ export default function TradingChallenge() {
                     }`}>
                       {selectedChallenge.status === 'completed' ? 'Completed' : 'In Progress'}
                     </span>
+                    {(selectedChallenge as any).challengeType === 'group' && (
+                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 text-xs font-bold rounded-full bg-[#6355F6]/10 text-[#6355F6] border border-[#6355F6]/20">
+                        <Users className="w-3 h-3" /> Group · {(selectedChallenge as any).groupName || 'Group Challenge'}
+                      </span>
+                    )}
                   </div>
                   {selectedChallenge.goalDescription && (
                     <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300">
@@ -541,6 +594,23 @@ export default function TradingChallenge() {
                     >
                       <RotateCcw className={`w-3.5 h-3.5 mr-1.5 ${isRestoringStreak ? 'animate-spin' : ''}`} />
                       {isRestoringStreak ? 'Restoring...' : 'Restore Streak'}
+                    </Button>
+                  )}
+                  {/* Invite button — only for group challenges */}
+                  {(selectedChallenge as any).challengeType === 'group' && selectedChallenge.status === 'active' && (
+                    <Button
+                      onClick={() => {
+                        const id = selectedChallenge._id || selectedChallenge.id || '';
+                        setInviteChallengeId(id);
+                        setInviteEmail('');
+                        setInviteError('');
+                        setInviteSuccess('');
+                      }}
+                      variant="outline"
+                      className="border-[#6355F6]/40 text-[#6355F6] hover:bg-[#6355F6]/10 text-xs font-semibold"
+                    >
+                      <Users className="w-3.5 h-3.5 mr-1.5" />
+                      Invite
                     </Button>
                   )}
                   <Button
@@ -709,6 +779,35 @@ export default function TradingChallenge() {
                     </label>
                   )}
                 </div>
+
+                {/* Choose Rules I Followed Today */}
+                {globalRules.length > 0 && (
+                  <div className="p-4 rounded-xl border border-gray-200 dark:border-[#1E293B] bg-gray-50/50 dark:bg-[#182030]/30 space-y-2">
+                    <span className="text-xs font-bold text-gray-700 dark:text-slate-300 flex items-center gap-1.5">
+                      <Target className="w-4 h-4 text-[#6355F6]" /> Rules I Followed Today
+                    </span>
+                    <div className="space-y-2 max-h-40 overflow-y-auto">
+                      {globalRules.map((rule, idx) => (
+                        <label key={idx} className="flex items-start gap-2.5 cursor-pointer group">
+                          <input
+                            type="checkbox"
+                            checked={newRules.includes(rule)}
+                            onChange={() => handleToggleRule(rule)}
+                            className="mt-0.5 w-3.5 h-3.5 rounded accent-[#6355F6] cursor-pointer shrink-0"
+                          />
+                          <span className={`text-xs leading-relaxed transition-colors ${newRules.includes(rule) ? 'text-[#6355F6] font-semibold' : 'text-gray-700 dark:text-slate-300 group-hover:text-gray-900 dark:group-hover:text-white'}`}>
+                            {rule}
+                          </span>
+                        </label>
+                      ))}
+                    </div>
+                    {newRules.length > 0 && (
+                      <p className="text-[11px] text-emerald-500 font-semibold">
+                        ✓ {newRules.length} rule{newRules.length > 1 ? 's' : ''} followed today
+                      </p>
+                    )}
+                  </div>
+                )}
 
                 <Button
                   type="submit"
@@ -1027,6 +1126,55 @@ export default function TradingChallenge() {
                 />
               </div>
 
+              {/* Challenge Type: Individual / Group */}
+              <div>
+                <label className="block text-xs font-bold text-gray-700 dark:text-slate-300 mb-2">
+                  Challenge Type *
+                </label>
+                <div className="grid grid-cols-2 gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setNewChallengeType('individual')}
+                    className={`flex items-center justify-center gap-2 py-3 px-4 rounded-xl border-2 font-semibold text-xs transition-all cursor-pointer ${
+                      newChallengeType === 'individual'
+                        ? 'bg-[#6355F6]/10 border-[#6355F6] text-[#6355F6]'
+                        : 'border-gray-200 dark:border-[#1E293B] text-slate-500 dark:text-slate-400 hover:bg-gray-50 dark:hover:bg-[#182030]'
+                    }`}
+                  >
+                    <Target className="w-4 h-4" /> Individual
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setNewChallengeType('group')}
+                    className={`flex items-center justify-center gap-2 py-3 px-4 rounded-xl border-2 font-semibold text-xs transition-all cursor-pointer ${
+                      newChallengeType === 'group'
+                        ? 'bg-[#6355F6]/10 border-[#6355F6] text-[#6355F6]'
+                        : 'border-gray-200 dark:border-[#1E293B] text-slate-500 dark:text-slate-400 hover:bg-gray-50 dark:hover:bg-[#182030]'
+                    }`}
+                  >
+                    <Users className="w-4 h-4" /> Group
+                  </button>
+                </div>
+              </div>
+
+              {/* Group Name (only for group) */}
+              {newChallengeType === 'group' && (
+                <div>
+                  <label className="block text-xs font-bold text-gray-700 dark:text-slate-300 mb-1">
+                    Group Name *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={newGroupName}
+                    onChange={(e) => setNewGroupName(e.target.value)}
+                    placeholder="e.g. Iron Traders Squad"
+                    className="w-full px-3 py-2 text-xs rounded-xl border border-gray-200 dark:border-[#1E293B] bg-white dark:bg-[#182030] text-gray-900 dark:text-white"
+                  />
+                  <p className="text-[11px] text-slate-400 mt-1">After creating, you'll be able to invite friends by email.</p>
+                </div>
+              )}
+
               <div>
                 <label className="block text-xs font-bold text-gray-700 dark:text-slate-300 mb-1">
                   Target Duration *
@@ -1076,44 +1224,80 @@ export default function TradingChallenge() {
                 />
               </div>
 
-              <div>
-                <label className="block text-xs font-bold text-gray-700 dark:text-slate-300 mb-2">
-                  Your Rules
-                </label>
-                {globalRules.length === 0 ? (
-                  <div className="p-3 rounded-xl border border-dashed border-gray-200 dark:border-[#1E293B] text-center text-xs text-slate-400 dark:text-slate-500">
-                    No rules yet. Click <span className="font-semibold text-[#6355F6]">"Add Rule"</span> next to "Create Challenge" to create reusable rules.
-                  </div>
-                ) : (
-                  <div className="space-y-2 p-3 rounded-xl border border-gray-200 dark:border-[#1E293B] bg-gray-50/50 dark:bg-[#182030]/40 max-h-44 overflow-y-auto">
-                    {globalRules.map((rule, idx) => (
-                      <label key={idx} className="flex items-start gap-2.5 cursor-pointer group">
-                        <input
-                          type="checkbox"
-                          checked={newRules.includes(rule)}
-                          onChange={() => handleToggleRule(rule)}
-                          className="mt-0.5 w-3.5 h-3.5 rounded accent-[#6355F6] cursor-pointer shrink-0"
-                        />
-                        <span className={`text-xs leading-relaxed transition-colors ${newRules.includes(rule) ? 'text-[#6355F6] font-semibold' : 'text-gray-700 dark:text-slate-300 group-hover:text-gray-900 dark:group-hover:text-white'}`}>
-                          {rule}
-                        </span>
-                      </label>
-                    ))}
-                  </div>
-                )}
-                {newRules.length > 0 && (
-                  <p className="text-[11px] text-[#6355F6] mt-1.5 font-medium">
-                    {newRules.length} rule{newRules.length > 1 ? 's' : ''} selected
-                  </p>
-                )}
-              </div>
-
               <div className="flex justify-end gap-3 pt-3">
                 <Button type="button" variant="outline" onClick={() => setIsCreateModalOpen(false)}>
                   Cancel
                 </Button>
                 <Button type="submit" disabled={isSubmittingCreate} className="bg-[#6355F6] hover:bg-[#5244E3] text-white">
                   {isSubmittingCreate ? 'Creating...' : 'Start Challenge'}
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ── INVITE MEMBER MODAL ── */}
+      {inviteChallengeId && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
+          <div className="bg-white dark:bg-[#111722] border border-gray-200 dark:border-[#1E293B] rounded-2xl w-full max-w-sm p-6 space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-bold text-gray-900 dark:text-white flex items-center gap-2">
+                <Users className="w-4 h-4 text-[#6355F6]" />
+                Invite to Group Challenge
+              </h3>
+              <button
+                onClick={() => { setInviteChallengeId(null); setInviteEmail(''); setInviteError(''); setInviteSuccess(''); }}
+                className="text-slate-400 hover:text-slate-600 dark:hover:text-white"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Enter your friend's email address. They'll receive an invitation link to join your group challenge.
+            </p>
+
+            {inviteError && (
+              <div className="p-2.5 rounded-lg bg-rose-50 dark:bg-rose-950/30 text-rose-600 dark:text-rose-400 text-xs flex items-center gap-2">
+                <AlertCircle className="w-3.5 h-3.5 shrink-0" /> {inviteError}
+              </div>
+            )}
+
+            {inviteSuccess && (
+              <div className="p-2.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/30 text-emerald-600 dark:text-emerald-400 text-xs flex items-center gap-2">
+                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" /> {inviteSuccess}
+              </div>
+            )}
+
+            <form onSubmit={handleInviteSubmit} className="space-y-3">
+              <div className="flex items-center gap-2 px-3 py-2.5 rounded-xl border border-gray-200 dark:border-[#1E293B] bg-white dark:bg-[#182030] focus-within:ring-2 focus-within:ring-[#6355F6]/30 focus-within:border-[#6355F6]">
+                <Mail className="w-4 h-4 text-slate-400 shrink-0" />
+                <input
+                  type="email"
+                  autoFocus
+                  value={inviteEmail}
+                  onChange={(e) => { setInviteEmail(e.target.value); setInviteError(''); }}
+                  placeholder="friend@example.com"
+                  className="flex-1 text-xs bg-transparent outline-none text-gray-900 dark:text-white placeholder-slate-400"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-1">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => { setInviteChallengeId(null); setInviteEmail(''); setInviteError(''); setInviteSuccess(''); }}
+                >
+                  Close
+                </Button>
+                <Button
+                  type="submit"
+                  disabled={isSubmittingInvite}
+                  className="bg-[#6355F6] hover:bg-[#5244E3] text-white flex items-center gap-2"
+                >
+                  <Send className="w-3.5 h-3.5" />
+                  {isSubmittingInvite ? 'Sending...' : 'Send Invite'}
                 </Button>
               </div>
             </form>

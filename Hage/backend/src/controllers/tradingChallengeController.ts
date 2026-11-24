@@ -1,8 +1,23 @@
-import { Response } from 'express';
+import { Response, Request } from 'express';
 import { AuthRequest } from '../middlewares/authMiddleware';
 import TradingChallenge from '../models/TradingChallenge';
 import TradingCheckIn from '../models/TradingCheckIn';
 import { dbManager } from '../config/dbManager';
+import nodemailer from 'nodemailer';
+import crypto from 'crypto';
+
+// ── Reuse cached transporter ──
+let _transporter: nodemailer.Transporter | null = null;
+const getTransporter = async (): Promise<nodemailer.Transporter | null> => {
+  if (_transporter) return _transporter;
+  const user = (process.env.SMTP_USER || '').trim();
+  const pass = (process.env.SMTP_PASS || '').trim().replace(/\s+/g, '');
+  if (user && pass) {
+    _transporter = nodemailer.createTransport({ service: 'gmail', auth: { user, pass } });
+    return _transporter;
+  }
+  return null;
+};
 
 function getStore() {
   const s = dbManager.getStore() as any;
@@ -153,7 +168,7 @@ export const createChallenge = async (req: AuthRequest, res: Response): Promise<
       return;
     }
 
-    const { name, goalDescription, durationDays, dailyCommitment, personalRules, coverImage, startDate } = req.body;
+    const { name, goalDescription, durationDays, dailyCommitment, personalRules, coverImage, startDate, challengeType, groupName } = req.body;
 
     if (!name || !name.trim()) {
       res.status(400).json({ message: 'Challenge name is required' });
@@ -188,6 +203,10 @@ export const createChallenge = async (req: AuthRequest, res: Response): Promise<
       completedDays: 0,
       missedDays: 0,
       completionPercentage: 0,
+      challengeType: challengeType === 'group' ? 'group' : 'individual',
+      groupName: challengeType === 'group' ? (groupName?.trim() || name.trim()) : '',
+      members: [userId],
+      pendingInvites: [],
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     };
@@ -496,5 +515,143 @@ export const restoreStreak = async (req: AuthRequest, res: Response): Promise<vo
   } catch (error) {
     console.error('restoreStreak error:', error);
     res.status(500).json({ message: 'Failed to restore streak' });
+  }
+};
+
+// POST /api/trading-challenges/:id/invite
+export const inviteMember = async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const userId = req.user?._id?.toString() || req.user?.id?.toString();
+    const { id } = req.params;
+    const { email } = req.body;
+
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      res.status(400).json({ message: 'Please provide a valid email address.' });
+      return;
+    }
+
+    let challenge: any = null;
+    if (dbManager.getIsMongoConnected()) {
+      try { challenge = await TradingChallenge.findOne({ _id: id, user: userId }); } catch (e) {}
+    }
+    const store = getStore();
+    if (!challenge) {
+      challenge = store.tradingChallenges.find((c: any) => (c._id === id || c.id === id) && c.user?.toString() === userId);
+    }
+
+    if (!challenge) {
+      res.status(404).json({ message: 'Challenge not found or you are not the owner.' });
+      return;
+    }
+
+    if (challenge.challengeType !== 'group') {
+      res.status(400).json({ message: 'Invites are only available for group challenges.' });
+      return;
+    }
+
+    // Check if already invited
+    const existingInvites = challenge.pendingInvites || [];
+    const alreadyInvited = existingInvites.some((inv: any) => inv.email?.toLowerCase() === email.toLowerCase());
+    if (alreadyInvited) {
+      res.status(409).json({ message: 'This email has already been invited.' });
+      return;
+    }
+
+    const inviteToken = crypto.randomBytes(32).toString('hex');
+    const inviteRecord = { email: email.toLowerCase(), token: inviteToken, invitedAt: new Date() };
+
+    if (challenge.save) {
+      challenge.pendingInvites = [...(challenge.pendingInvites || []), inviteRecord];
+      await challenge.save();
+    } else {
+      if (!challenge.pendingInvites) challenge.pendingInvites = [];
+      challenge.pendingInvites.push(inviteRecord);
+      challenge.updatedAt = new Date().toISOString();
+      (dbManager as any).saveToDisk?.();
+    }
+
+    // Send invite email
+    const frontendUrl = process.env.FRONTEND_URL || 'https://hage.vercel.app';
+    const acceptUrl = `${frontendUrl}/challenge-invite?token=${inviteToken}&challengeId=${id}`;
+    const challengeName = challenge.name;
+    const groupName = challenge.groupName || challengeName;
+
+    const transporter = await getTransporter();
+    if (transporter) {
+      try {
+        await transporter.sendMail({
+          from: `"HAGE Trading Journal" <${process.env.SMTP_USER}>`,
+          to: email,
+          subject: `You've been invited to join "${groupName}" on HAGE!`,
+          html: `
+            <div style="font-family:Arial,sans-serif;max-width:560px;margin:0 auto;background:#0E131F;color:#fff;border-radius:16px;padding:32px;">
+              <h2 style="color:#6355F6;margin-bottom:8px;">🏆 Group Challenge Invitation</h2>
+              <p style="color:#94a3b8;">You have been invited to join the group challenge:</p>
+              <div style="background:#182030;border-radius:12px;padding:20px;margin:16px 0;border:1px solid #1E293B;">
+                <p style="font-size:18px;font-weight:bold;color:#fff;margin:0 0 4px;">${challengeName}</p>
+                <p style="color:#6355F6;font-size:13px;margin:0;">Group: ${groupName}</p>
+              </div>
+              <a href="${acceptUrl}" style="display:inline-block;background:#6355F6;color:#fff;padding:12px 28px;border-radius:10px;font-weight:bold;text-decoration:none;font-size:14px;margin:8px 0;">
+                Accept Invitation
+              </a>
+              <p style="color:#64748b;font-size:11px;margin-top:24px;">If you didn't expect this invitation, you can ignore this email.</p>
+            </div>
+          `,
+        });
+      } catch (mailErr) {
+        console.warn('Invite email send failed:', mailErr);
+      }
+    }
+
+    res.json({ message: `Invitation sent to ${email}` });
+  } catch (error) {
+    console.error('inviteMember error:', error);
+    res.status(500).json({ message: 'Failed to send invitation' });
+  }
+};
+
+// POST /api/trading-challenges/accept-invite
+export const acceptInvite = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { token, challengeId } = req.body;
+    if (!token || !challengeId) {
+      res.status(400).json({ message: 'Invalid invitation link.' });
+      return;
+    }
+
+    let challenge: any = null;
+    if (dbManager.getIsMongoConnected()) {
+      try { challenge = await TradingChallenge.findById(challengeId); } catch (e) {}
+    }
+    const store = getStore();
+    if (!challenge) {
+      challenge = store.tradingChallenges.find((c: any) => c._id === challengeId || c.id === challengeId);
+    }
+
+    if (!challenge) {
+      res.status(404).json({ message: 'Challenge not found.' });
+      return;
+    }
+
+    const invite = (challenge.pendingInvites || []).find((inv: any) => inv.token === token);
+    if (!invite) {
+      res.status(400).json({ message: 'Invalid or expired invitation token.' });
+      return;
+    }
+
+    // Mark as accepted (remove from pending)
+    if (challenge.save) {
+      challenge.pendingInvites = (challenge.pendingInvites || []).filter((inv: any) => inv.token !== token);
+      await challenge.save();
+    } else {
+      challenge.pendingInvites = (challenge.pendingInvites || []).filter((inv: any) => inv.token !== token);
+      challenge.updatedAt = new Date().toISOString();
+      (dbManager as any).saveToDisk?.();
+    }
+
+    res.json({ message: 'Invitation accepted! You have joined the group challenge.', challengeName: challenge.name, groupName: challenge.groupName });
+  } catch (error) {
+    console.error('acceptInvite error:', error);
+    res.status(500).json({ message: 'Failed to accept invitation' });
   }
 };

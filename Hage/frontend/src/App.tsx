@@ -6,6 +6,7 @@ import ForgotPassword from './pages/ForgotPassword';
 import Contact from './pages/Contact';
 import About from './pages/About';
 import ResetPassword from './pages/ResetPassword';
+import ChallengeInvite from './pages/ChallengeInvite';
 import { Layout } from './components/layout/Layout';
 
 import Dashboard from './pages/Dashboard';
@@ -55,6 +56,7 @@ function App() {
             <Route path="reset-password" element={<ResetPassword />} />
             <Route path="contact" element={<Contact />} />
             <Route path="about" element={<About />} />
+            <Route path="challenge-invite" element={<ChallengeInvite />} />
           </Route>
           
           {/* Dashboard Routes wrapped in DashboardRoute and DashboardLayout */}

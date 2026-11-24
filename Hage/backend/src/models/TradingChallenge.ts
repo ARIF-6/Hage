@@ -19,6 +19,11 @@ export interface ITradingChallenge extends Document {
   missedDays: number;
   completionPercentage: number;
   certificateId?: string;
+  // Group challenge fields
+  challengeType: 'individual' | 'group';
+  groupName?: string;
+  members: mongoose.Types.ObjectId[];
+  pendingInvites: { email: string; token: string; invitedAt: Date }[];
   createdAt: Date;
   updatedAt: Date;
 }
@@ -42,6 +47,15 @@ const TradingChallengeSchema: Schema = new Schema({
   missedDays: { type: Number, default: 0 },
   completionPercentage: { type: Number, default: 0 },
   certificateId: { type: String },
+  // Group challenge fields
+  challengeType: { type: String, enum: ['individual', 'group'], default: 'individual' },
+  groupName: { type: String, default: '' },
+  members: [{ type: Schema.Types.ObjectId, ref: 'User' }],
+  pendingInvites: [{
+    email: { type: String },
+    token: { type: String },
+    invitedAt: { type: Date, default: Date.now }
+  }],
 }, { timestamps: true });
 
 export default mongoose.model<ITradingChallenge>('TradingChallenge', TradingChallengeSchema);

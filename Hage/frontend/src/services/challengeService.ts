@@ -31,6 +31,11 @@ export interface TradingChallengeData {
   checkIns?: TradingCheckInData[];
   createdAt?: string;
   updatedAt?: string;
+  // Group fields
+  challengeType?: 'individual' | 'group';
+  groupName?: string;
+  members?: string[];
+  pendingInvites?: { email: string; token: string; invitedAt: string }[];
 }
 
 export interface TradingCheckInData {
@@ -122,5 +127,15 @@ export const challengeService = {
   async restoreStreak(challengeId: string): Promise<{ message: string; currentStreak: number }> {
     const res = await axios.post(`${API_BASE}/${challengeId}/restore-streak`, {}, { headers: getAuthHeaders() });
     return res.data;
-  }
+  },
+
+  async inviteMember(challengeId: string, email: string): Promise<{ message: string }> {
+    const res = await axios.post(`${API_BASE}/${challengeId}/invite`, { email }, { headers: getAuthHeaders() });
+    return res.data;
+  },
+
+  async acceptInvite(token: string, challengeId: string): Promise<{ message: string; challengeName: string; groupName: string }> {
+    const res = await axios.post(`${API_BASE}/accept-invite`, { token, challengeId });
+    return res.data;
+  },
 };
