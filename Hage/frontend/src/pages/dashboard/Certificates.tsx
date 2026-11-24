@@ -113,69 +113,6 @@ export default function Certificates() {
           </div>
         </div>
 
-        {/* Official HAGE Certificates */}
-        <div className="space-y-3">
-          <div className="flex items-center justify-between">
-            <h2 className="text-sm font-extrabold text-gray-900 dark:text-white uppercase tracking-wider flex items-center gap-2">
-              <Sparkles className="w-4 h-4 text-[#C9A227]" />
-              <span>Earned Evaluation Pass Certificates</span>
-            </h2>
-            <span className="text-xs font-bold px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 border border-emerald-200/60">
-              {passedCampaigns.length} {passedCampaigns.length === 1 ? "Passed Challenge" : "Passed Challenges"}
-            </span>
-          </div>
-
-          {passedCampaigns.length === 0 ? (
-            <div className="p-8 text-center rounded-2xl bg-white/70 dark:bg-[#111722]/80 border border-gray-200/80 dark:border-[#1E293B]">
-              <Award className="w-10 h-10 text-[#C9A227] mx-auto mb-2 opacity-50" />
-              <h4 className="text-sm font-bold text-gray-900 dark:text-white">No evaluation certificates issued yet</h4>
-              <p className="text-xs text-gray-500 dark:text-slate-400 max-w-sm mx-auto mt-1">
-                Reach your Profit Target on an active Phase 1 or Phase 2 challenge account to automatically receive your official HAGE Certificate of Achievement.
-              </p>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
-              {passedCampaigns.map(c => (
-                <Card key={c.id} className="border-2 border-[#C9A227]/40 bg-gradient-to-br from-[#0B0E14] via-[#111827] to-[#0d131f] text-white shadow-md hover:shadow-xl transition-all duration-200">
-                  <CardContent className="p-5 space-y-4">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2">
-                        <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-[#C9A227] to-[#8C6D14] flex items-center justify-center shadow-xs">
-                          <Sparkles className="w-4 h-4 text-black" />
-                        </div>
-                        <div>
-                          <span className="text-[10px] font-black uppercase tracking-wider text-[#C9A227] block">HAGE ACCREDITATION</span>
-                          <span className="text-xs font-bold text-white">Certificate of Achievement</span>
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-1.5">
-                        <span className="px-2 py-0.5 rounded text-[10px] font-black uppercase bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">PASSED</span>
-                        {(c.nextPhaseConnected || campaigns.some(other => other.parentCampaignId === c.id)) && (
-                          <span className="px-2 py-0.5 rounded text-[10px] font-black uppercase bg-blue-500/20 text-blue-400 border border-blue-500/30">CONNECTED</span>
-                        )}
-                      </div>
-                    </div>
-                    <div className="p-3.5 rounded-xl bg-white/[0.04] border border-[#C9A227]/25 space-y-1.5 text-xs">
-                      <div className="flex justify-between"><span className="text-slate-400">Account:</span><span className="font-bold text-white">{c.name}</span></div>
-                      <div className="flex justify-between"><span className="text-slate-400">Prop Firm:</span><span className="font-semibold text-slate-200">{c.broker}</span></div>
-                      <div className="flex justify-between"><span className="text-slate-400">Account Capital:</span><span className="font-black text-emerald-400">${c.accountSize.toLocaleString()}</span></div>
-                      <div className="flex justify-between"><span className="text-slate-400">Profit Target Hit:</span><span className="font-black text-emerald-400">+{c.profitTargetPercent || 8}%</span></div>
-                      <div className="flex justify-between pt-1 border-t border-slate-700/60">
-                        <span className="text-slate-400">Date Passed:</span>
-                        <span className="font-bold text-slate-200">{c.passedDate ? format(new Date(c.passedDate), "MMM d, yyyy") : "Completed"}</span>
-                      </div>
-                    </div>
-                    <button onClick={() => setCertificateModalCampaign(c)} className="w-full py-2 px-3 bg-gradient-to-r from-[#C9A227] to-[#A07C16] hover:from-[#dcb538] hover:to-[#b08b1a] text-black font-extrabold rounded-xl text-xs transition-all shadow-md flex items-center justify-center gap-1.5 cursor-pointer active:scale-95">
-                      <Eye className="w-3.5 h-3.5 text-black" />
-                      <span>View &amp; Save Certificate</span>
-                    </button>
-                  </CardContent>
-                </Card>
-              ))}
-            </div>
-          )}
-        </div>
-
         {/* Uploaded External Certificates */}
         <div className="space-y-3 pt-4 border-t border-gray-200/80 dark:border-[#1E293B]">
           <div className="flex items-center justify-between">
