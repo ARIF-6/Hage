@@ -52,10 +52,11 @@ export function AddTradeModal({ isOpen, onClose, prefillTrade }: AddTradeModalPr
   const tradeCheck = canAddTrade(tradesThisMonth);
   const userPlan = getUserPlan();
 
+  const hasNoAccount = campaigns.length === 0 || !targetCampaign;
   const isPassed = targetCampaign?.status === 'Passed';
   const isFailed = targetCampaign?.status === 'Failed';
   const isZeroBalanceReal = targetCampaign?.phase === 'Real Account' && targetCampaign.currentBalance <= 0;
-  const isLocked = isPassed || isFailed || isZeroBalanceReal || !tradeCheck.allowed;
+  const isLocked = hasNoAccount || isPassed || isFailed || isZeroBalanceReal || !tradeCheck.allowed;
 
   const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -133,6 +134,19 @@ export function AddTradeModal({ isOpen, onClose, prefillTrade }: AddTradeModalPr
         </div>
 
         <form onSubmit={handleSubmit} className="p-4 space-y-3">
+
+          {/* No account connected alert */}
+          {hasNoAccount && (
+            <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/60 flex items-start gap-2.5 text-xs">
+              <Lock className="w-4 h-4 text-rose-500 shrink-0 mt-0.5" />
+              <div className="space-y-0.5">
+                <p className="font-bold text-rose-700 dark:text-rose-300">No Trading Account Connected</p>
+                <p className="text-rose-600/90 dark:text-rose-400/90 text-[11px] leading-relaxed">
+                  You must connect a Prop Firm or Real Trading Account before you can log trades.
+                </p>
+              </div>
+            </div>
+          )}
 
           {/* Limit alert */}
           {!tradeCheck.allowed && (
